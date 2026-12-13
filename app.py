@@ -1,19 +1,25 @@
 """A simple Tkinter app for exploring fictional 911 call data."""
 
-# Import Tkinter for the window and pandas for reading and grouping the data.
-from pathlib import Path
-import random
+# Import Tkinter for the window and the separate data/chart functions.
 import tkinter as tk
 from tkinter import ttk
 
-import pandas as pd
-import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+from func import (
+    CHART_COUNT,
+    create_figure,
+    draw_chart,
+    get_call_count,
+    get_column_names,
+    get_incident_rows,
+    get_locations,
+    load_calls,
+)
 
 
-# Read the incident CSV into a pandas DataFrame.
-data_file = Path(__file__).parent / "data" / "911_calls.csv"
-calls = pd.read_csv(data_file)
+# Load the data and location names using the functions in func.py.
+calls = load_calls()
+locations = get_locations(calls)
 
 # List the locations shown in the sidebar.
 locations = [
@@ -40,16 +46,6 @@ style.configure(".", font=("Segoe UI", 12))
 style.configure("TButton", padding=8)
 style.configure("Treeview", rowheight=30)
 style.configure("Treeview.Heading", font=("Segoe UI", 12, "bold"))
-plt.rcParams.update(
-    {
-        "font.size": 11,
-        "axes.titlesize": 15,
-        "axes.labelsize": 12,
-        "xtick.labelsize": 10,
-        "ytick.labelsize": 10,
-        "legend.fontsize": 10,
-    }
-)
 
 # Put the project title on the left and the author names on the right.
 header = ttk.Frame(window, padding=(20, 15))
@@ -96,89 +92,16 @@ chart_area.rowconfigure(1, weight=1)
 chart_heading = ttk.Label(chart_area, text="Select a location and click Analyze")
 chart_heading.grid(row=0, column=0, pady=(0, 8))
 
-# Create a pyplot figure and put a short instruction in its empty chart area.
-figure = plt.figure(figsize=(7, 5))
-plt.text(0.5, 0.5, "Your chart will appear here", ha="center", va="center")
-plt.axis("off")
+# Create a Matplotlib figure using the chart function module.
+figure = create_figure()
 chart_canvas = FigureCanvasTkAgg(figure, master=chart_area)
 chart_canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew")
 chart_canvas.draw()
 
-# Display the current chart for the selected location using pyplot.
+# Ask func.py to draw the selected chart and update the canvas.
 def show_chart():
-    location_calls = calls[calls["Location"] == selected_location].copy()
-    location_calls["Hour"] = pd.to_datetime(
-        location_calls["Call_Time"], format="%H:%M"
-    ).dt.hour
-    plt.figure(figure.number)
-    plt.clf()
-
-    if chart_number == 0:
-        # Count call types, shuffle their display order, and draw a bar chart.
-        counts = location_calls["Call_Type"].value_counts()
-        call_types = list(counts.index)
-        random.shuffle(call_types)
-        plt.bar(call_types, counts.reindex(call_types).values, color="steelblue")
-        plt.title("Calls by Type in " + selected_location)
-        plt.xlabel("Type of incident")
-        plt.ylabel("Number of calls")
-        plt.xticks(rotation=25, ha="right")
-    elif chart_number == 1:
-        # Count incidents in each hour and draw the hourly counts as a line chart.
-        counts = (
-            location_calls["Hour"]
-            .value_counts()
-            .reindex(range(24), fill_value=0)
-            .sort_index()
-        )
-        plt.plot(counts.index, counts.values, marker="o", color="darkorange")
-        plt.title("Calls by Hour in " + selected_location)
-        plt.xlabel("Hour of day")
-        plt.ylabel("Number of calls")
-        plt.xticks(range(0, 24, 2))
-        plt.xlim(0, 23)
-        plt.grid(True, alpha=0.3)
-    elif chart_number == 2:
-        # Count each dispatched service by hour and draw one line per service.
-        service_counts = location_calls.groupby(
-            ["Hour", "Service_Dispatched"]
-        ).size().unstack(fill_value=0)
-        service_counts = service_counts.reindex(range(24), fill_value=0)
-        service_counts = service_counts.reindex(
-            columns=["Police", "Medical", "Fire"], fill_value=0
-        )
-        service_counts.plot(ax=plt.gca(), marker="o")
-        plt.title("Services Dispatched by Hour in " + selected_location)
-        plt.xlabel("Hour of day")
-        plt.ylabel("Number of dispatches")
-        plt.xticks(range(0, 24, 2))
-        plt.xlim(0, 23)
-        plt.grid(True, alpha=0.3)
-        plt.legend(title="Service")
-    else:
-        # Group service counts into four parts of the day and draw grouped bars.
-        periods = ["Night", "Morning", "Afternoon", "Evening"]
-        location_calls["Time_Period"] = pd.cut(
-            location_calls["Hour"], bins=[-1, 5, 11, 17, 23], labels=periods
-        )
-        grouped_counts = location_calls.groupby(
-            ["Time_Period", "Service_Dispatched"], observed=False
-        ).size().unstack(fill_value=0)
-        grouped_counts = grouped_counts.reindex(index=periods, fill_value=0)
-        grouped_counts = grouped_counts.reindex(
-            columns=["Police", "Medical", "Fire"], fill_value=0
-        )
-        grouped_counts.plot(kind="bar", ax=plt.gca())
-        plt.title("Service Dispatches by Time Period in " + selected_location)
-        plt.xlabel("Time period")
-        plt.ylabel("Number of dispatches")
-        plt.xticks(rotation=0)
-        plt.legend(title="Service")
-
-    # Fit the chart into the available space and redraw it in the GUI.
-    plt.tight_layout()
     chart_heading.configure(
-        text=f"Chart {chart_number + 1} of 4 - {selected_location}"
+        text=draw_chart(figure, calls, selected_location, chart_number)
     )
     chart_canvas.draw()
 
@@ -186,14 +109,14 @@ def show_chart():
 # Move to the next chart, wrapping around to the first chart when needed.
 def next_chart():
     global chart_number
-    chart_number = (chart_number + 1) % 4
+    chart_number = (chart_number + 1) % CHART_COUNT
     show_chart()
 
 
 # Move to the previous chart, wrapping around to the last chart when needed.
 def previous_chart():
     global chart_number
-    chart_number = (chart_number - 1) % 4
+    chart_number = (chart_number - 1) % CHART_COUNT
     show_chart()
 
 
@@ -263,7 +186,6 @@ def show_incident_table():
         return
 
     location = location_list.get(selection[0])
-    location_calls = calls[calls["Location"] == location]
     table_window = tk.Toplevel(window)
     table_window.title(f"Incidents in {location}")
     table_window.geometry("850x420")
@@ -276,7 +198,7 @@ def show_incident_table():
     table_frame.grid(row=0, column=0, sticky="nsew")
     table_frame.columnconfigure(0, weight=1)
     table_frame.rowconfigure(0, weight=1)
-    columns = ["Date", "Location", "Call_Type", "Call_Time", "Service_Dispatched"]
+    columns = get_column_names(calls)
     incident_table = ttk.Treeview(
         table_frame, columns=columns, show="headings"
     )
@@ -300,7 +222,7 @@ def show_incident_table():
     horizontal_scroll.grid(row=1, column=0, sticky="ew")
 
     # Fill the table with the selected location's incident records.
-    for incident in location_calls.itertuples(index=False, name=None):
+    for incident in get_incident_rows(calls, location):
         incident_table.insert("", tk.END, values=incident)
 
 
@@ -315,7 +237,7 @@ table_button.grid(row=3, column=0, sticky="ew", pady=(8, 0))
 # Show how many fictional records were loaded from the CSV.
 status = ttk.Label(
     window,
-    text=f"Loaded {len(calls)} incidents from the CSV file.",
+    text=f"Loaded {get_call_count(calls)} incidents from the CSV file.",
     padding=(20, 8),
     anchor="w",
 )

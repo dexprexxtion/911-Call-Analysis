@@ -16,6 +16,10 @@ location.
 2. Install pandas with `python -m pip install -r requirements.txt`.
 3. Start the dashboard with `python app.py`.
 
+The pandas and Matplotlib code is kept separately in `func.py`. To use it
+without the Tkinter dashboard, run `python func.py`, choose a location number,
+and the program will save four chart images in a `charts` folder.
+
 Tkinter is included with most standard Python installations. If it is missing,
 install the Tk support package provided for your Python distribution.
 
