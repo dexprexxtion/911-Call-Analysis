@@ -6,31 +6,20 @@ from tkinter import ttk
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from func import (
-    CHART_COUNT,
+    chart_1,
+    chart_2,
+    chart_3,
     create_figure,
-    draw_chart,
-    get_call_count,
-    get_column_names,
-    get_incident_rows,
+    df,
+    get_columns,
     get_locations,
-    load_calls,
+    get_rows,
 )
 
 
-# Load the data and location names using the functions in func.py.
-calls = load_calls()
-locations = get_locations(calls)
-
-# List the locations shown in the sidebar.
-locations = [
-    "North Loop",
-    "Chelsea",
-    "Station",
-    "Central",
-    "Downtown",
-    "Bel Air",
-    "Brookhaven",
-]
+# Get the location names from the CSV data loaded in func.py.
+locations = get_locations()
+chart_functions = [chart_1, chart_2, chart_3]
 
 # Create the main window and let the chart area expand when resized.
 window = tk.Tk()
@@ -80,7 +69,7 @@ for place in locations:
     location_list.insert(tk.END, place)
 location_list.selection_set(0)
 
-# Keep track of the selected location and which of the four charts is displayed.
+# Keep track of the selected location and which chart is displayed.
 selected_location = ""
 chart_number = 0
 
@@ -100,8 +89,9 @@ chart_canvas.draw()
 
 # Ask func.py to draw the selected chart and update the canvas.
 def show_chart():
+    chart_functions[chart_number](figure, selected_location)
     chart_heading.configure(
-        text=draw_chart(figure, calls, selected_location, chart_number)
+        text=f"Chart {chart_number + 1} of {len(chart_functions)} - {selected_location}"
     )
     chart_canvas.draw()
 
@@ -109,14 +99,14 @@ def show_chart():
 # Move to the next chart, wrapping around to the first chart when needed.
 def next_chart():
     global chart_number
-    chart_number = (chart_number + 1) % CHART_COUNT
+    chart_number = (chart_number + 1) % len(chart_functions)
     show_chart()
 
 
 # Move to the previous chart, wrapping around to the last chart when needed.
 def previous_chart():
     global chart_number
-    chart_number = (chart_number - 1) % CHART_COUNT
+    chart_number = (chart_number - 1) % len(chart_functions)
     show_chart()
 
 
@@ -198,7 +188,7 @@ def show_incident_table():
     table_frame.grid(row=0, column=0, sticky="nsew")
     table_frame.columnconfigure(0, weight=1)
     table_frame.rowconfigure(0, weight=1)
-    columns = get_column_names(calls)
+    columns = get_columns()
     incident_table = ttk.Treeview(
         table_frame, columns=columns, show="headings"
     )
@@ -222,7 +212,7 @@ def show_incident_table():
     horizontal_scroll.grid(row=1, column=0, sticky="ew")
 
     # Fill the table with the selected location's incident records.
-    for incident in get_incident_rows(calls, location):
+    for incident in get_rows(location):
         incident_table.insert("", tk.END, values=incident)
 
 
@@ -237,7 +227,7 @@ table_button.grid(row=3, column=0, sticky="ew", pady=(8, 0))
 # Show how many fictional records were loaded from the CSV.
 status = ttk.Label(
     window,
-    text=f"Loaded {get_call_count(calls)} incidents from the CSV file.",
+    text=f"Loaded {len(df)} incidents from the CSV file.",
     padding=(20, 8),
     anchor="w",
 )
